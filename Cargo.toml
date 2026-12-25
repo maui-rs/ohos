@@ -1,0 +1,41 @@
+[package]
+name = "ohos"
+version = "1.0.0"
+edition = "2024"
+description = "HarmonyOS system kits, ArkUI components and native bindings for MAUI"
+license = "MIT"
+homepage = "https://maui.rs"
+repository = "https://github.com/maui-rs/ohos"
+rust-version = "1.97"
+keywords = ["maui","ohos","arkui"]
+exclude = ["/example","/.github"]
+
+[package.metadata.maui]
+org = "rs.maui"
+platforms = ["ohos"]
+
+[package.metadata.maui.plugin.ohos]
+min-version = "22"
+view = true
+detach = true
+
+[dependencies]
+maui_plugin = { version = ">=0.9.14", features = ["host"] }
+serde_json = "1"
+serde = {version="1", features=["derive"]}
+anyhow = "1"
+
+[target.'cfg(target_env="ohos")'.dependencies]
+libloading = "0.8"
+maui = { version = ">=0.9.14", default-features = false }
+
+[dev-dependencies]
+futures-lite = "2"
+
+[workspace]
+
+[features]
+ndk-bindings = ["dep:bindgen"]
+
+[build-dependencies]
+bindgen = { version = "0.72", optional = true, default-features = false, features = ["runtime"] }
