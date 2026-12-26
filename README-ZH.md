@@ -2,7 +2,7 @@
 
 [English](https://github.com/maui-rs/ohos/blob/main/README.md) · 简体中文
 
-在 [MAUI](https://maui.rs) 中调用鸿蒙系统 Kit、嵌入 ArkUI 组件和打开原生页面。`ohos` 是独立的鸿蒙插件。跨平台权限申请请使用 [permission_handler](https://github.com/maui-rs/permission_handler)。
+调用鸿蒙系统 Kit、嵌入 ArkUI 组件和打开原生页面。`ohos` 是独立的鸿蒙插件。跨平台权限申请请使用 [permission_handler](https://github.com/maui-rs/permission_handler)。
 
 ## 开始使用
 
@@ -39,7 +39,7 @@ println!("{brand} — {:?}", result?);
 
 可通过 `KITS` 和 `VIEWS` 查询已接入的模块和组件名称。`can_i_use` 用于检查设备能力，`context` 可访问当前 UIAbilityContext。通过 `member`、`get`、`set`、`call` 和 `construct` 操作 SDK 对象。传递对象时使用 `argument`，用完后释放句柄。
 
-用 `callback` 注册命名回调，`next_event` 接收事件，`reply` 回复异步调用，`forget` 移除回调。使用 `view` 创建 ArkUI 内容，`place` 和 `hide` 控制嵌入位置及显示状态，`open_page` 打开全屏页面。
+用 `callback` 注册命名回调，`next_event` 接收事件，`reply` 回复异步调用，`forget` 移除回调。使用 `view` 创建 ArkUI 内容，将 `content.element()` 加入布局后自动定位和裁剪，`open_page` 打开全屏页面。
 
 需要 DevEco Studio SDK。请在应用的 module.json5 中声明所需权限，并在使用较新接口前检查系统 API 级别。`native` 模块提供 SDK 版本查询和 NDK 动态库类型。
 
@@ -51,4 +51,4 @@ println!("{brand} — {:?}", result?);
 OHOS_NDK_HEADERS=deviceinfo.h OHOS_NDK_LIBS=deviceinfo_ndk.z maui build ohos
 ```
 
-在 MAUI 视图中可以将 `content.element()` 放入布局，让组件随可用区域调整大小。
+嵌入视图移出布局后会自动隐藏。手动定位时可用 `place` 和 `hide` 控制位置和显示状态。

@@ -1,3 +1,9 @@
+## 1.0.1
+
+- Lay out, clip, layer and hide embedded ArkUI components automatically.
+- Resume pending native event reads after cancellation.
+- Pass binary buffers directly to reduce copying.
+
 ## 1.0.0
 
 - Added HarmonyOS kit calls, object handles, callbacks and capability checks.
