@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit'
 import { UIContext } from '@kit.ArkUI'
 import { Bridge } from './Bridge'
+import { BufferWriter } from './Arguments'
 import { loadModule } from './Modules'
 import { buildView } from './Builders'
 import { OhosHost, OhosViewContent } from './Host'
@@ -22,7 +23,11 @@ class EmbeddedView {
   y: number
   width: number
   height: number
-  constructor(id:string,content:OhosViewContent,rect:number[]) {
+  clip: number[]
+  layer: number
+  constructor(id:string,content:OhosViewContent,rect:number[],clip?:number[],layer?:number) {
+    this.clip=clip ?? [0,0,rect[2],rect[3]]
+    this.layer=layer ?? 0
     this.id=id
     this.content=content
     this.x=rect[0]
@@ -42,8 +47,10 @@ struct Embedded {
   @StorageLink('rs.maui.ohos.embedded') items: EmbeddedView[] = []
   build(){
     ForEach(this.items, (item:EmbeddedView)=>{
-      SdkView({content:item.content}).position({x:item.x,y:item.y}).width(item.width).height(item.height).clip(true)
-    },(item:EmbeddedView)=>JSON.stringify([item.id,item.x,item.y,item.width,item.height]))
+      Stack({alignContent:Alignment.TopStart}) {
+        SdkView({content:item.content}).position({x:-item.clip[0],y:-item.clip[1]}).width(item.width).height(item.height)
+      }.position({x:item.x+item.clip[0],y:item.y+item.clip[1]}).width(item.clip[2]).height(item.clip[3]).clip(true).zIndex(item.layer)
+    },(item:EmbeddedView)=>JSON.stringify([item.id,item.x,item.y,item.width,item.height,item.clip,item.layer]))
   }
 }
 @Builder
@@ -63,13 +70,18 @@ export async function invoke(method:string, args:Object[], context:common.UIAbil
   host.setContext(context)
   const id=args[0] as string
   switch (method) {
+    case 'enqueue': {
+      const writer = host.resolveHandle(args[0]) as BufferWriter
+      writer.enqueue(new Uint8Array(args[1] as ArrayBuffer))
+      return null
+    }
     case 'canIUse': return canIUse(id)
     case 'release': host.release(args[0]);return null
     case 'forget': events.forget(id);await host.forgetCallback(id);return null
     case 'dispatch': return portable(await host.dispatch(args[0],():boolean=>runtime===host))
     case 'next': return events.next()
     case 'reply': events.reply(args[0] as number,args[1]);return null
-    case 'place':update(new EmbeddedView(id,host.resolveHandle(args[1]) as OhosViewContent,args[2] as number[]));return null
+    case 'place':update(new EmbeddedView(id,host.resolveHandle(args[1]) as OhosViewContent,args[2] as number[],args[3] as number[],args[4] as number));return null
     case 'hide':update(undefined,id);return null
     case 'open': {
       const content=host.resolveHandle(args[1]) as OhosViewContent

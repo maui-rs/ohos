@@ -1,6 +1,6 @@
 [package]
 name = "ohos"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 description = "HarmonyOS system kits, ArkUI components and native bindings for MAUI"
 license = "MIT"
@@ -20,14 +20,14 @@ view = true
 detach = true
 
 [dependencies]
-maui_plugin = { version = ">=0.9.14", features = ["host"] }
+maui_plugin = { version = ">=0.9.15", features = ["host"] }
 serde_json = "1"
 serde = {version="1", features=["derive"]}
 anyhow = "1"
 
 [target.'cfg(target_env="ohos")'.dependencies]
 libloading = "0.8"
-maui = { version = ">=0.9.14", default-features = false }
+maui = { version = ">=0.9.15", default-features = false }
 
 [dev-dependencies]
 futures-lite = "2"

@@ -10,11 +10,13 @@ use std::{cell::Cell, rc::Rc};
 /// The SDK interface for one MAUI application.
 #[derive(Clone)]
 pub struct Ohos {
+    events: Rc<maui_plugin::host::EventReader>,
     host: Adapter,
     next: Rc<Cell<u64>>,
 }
 pub fn register(s: &mut Services) -> Result<(), &'static str> {
     let service = Ohos {
+        events: Default::default(),
         host: s.adapter()?,
         next: Default::default(),
     };
@@ -255,7 +257,12 @@ impl Ohos {
         ]))
     }
     pub async fn next_event(&self) -> Result<Event> {
-        let mut e: Event = self.host.call("next", vec![]).await?;
+        let host = self.host.clone();
+        let mut e: Event = serde_json::from_value(
+            self.events
+                .next(|| Box::pin(async move { host.call("next", vec![]).await }))
+                .await?,
+        )?;
         e.args = e.args.into_iter().map(unpack).collect();
         Ok(e)
     }
@@ -283,7 +290,7 @@ impl Ohos {
             target,
             id: self.next.get().to_string(),
             #[cfg(target_env = "ohos")]
-            bounds: Default::default(),
+            overlay: Default::default(),
         })
     }
     pub async fn text(&self, text: &str) -> Result<Content> {
@@ -298,7 +305,10 @@ impl BufferWriter {
         self.0.argument()
     }
     pub async fn enqueue(&self, packet: &[u8]) -> Result<()> {
-        self.0.call("enqueue", vec![Ohos::bytes(packet)]).await?;
+        self.0
+            .host
+            .transfer("enqueue", vec![self.0.path.clone()], packet)
+            .await?;
         Ok(())
     }
     pub async fn queued_bytes(&self) -> Result<usize> {
@@ -416,7 +426,7 @@ pub struct Content {
     target: Target,
     id: String,
     #[cfg(target_env = "ohos")]
-    bounds: Rc<Cell<Option<[f32; 4]>>>,
+    overlay: std::cell::OnceCell<maui::NativeOverlay>,
 }
 impl Content {
     pub fn argument(&self) -> Value {
@@ -433,46 +443,38 @@ impl Content {
         })
     }
     /// Embeds this ArkUI component in the bounds allocated by MAUI.
-    /// Keep the content alive and call hide or dispose when removing it.
+    /// The view hides automatically when removed from the layout.
     #[cfg(target_env = "ohos")]
     pub fn element(&self) -> impl maui::IntoElement + use<> {
-        use maui::Styled;
-        let target = self.target.clone();
-        let id = self.id.clone();
-        let bounds = Rc::downgrade(&self.bounds);
-        maui::canvas(
-            |_, _, _| (),
-            move |area, _, window, cx| {
-                let Some(last) = bounds.upgrade() else { return };
-                let b = area.intersect(&window.content_mask().bounds);
-                let rect = [
-                    b.origin.x.into(),
-                    b.origin.y.into(),
-                    f32::from(b.size.width).max(0.),
-                    f32::from(b.size.height).max(0.),
-                ];
-                if last.replace(Some(rect)) == Some(rect) {
-                    return;
-                }
-                cx.spawn(async move |_| {
-                    let Some(current) = bounds.upgrade() else {
-                        return;
-                    };
-                    if current.get() != Some(rect) {
-                        return;
-                    }
-                    let call = target
-                        .host
-                        .call::<()>("place", vec![json!(id), target.path, json!(rect)])
-                        .await;
-                    if call.is_err() && current.get() == Some(rect) {
-                        current.set(None)
+        self.overlay
+            .get_or_init(|| {
+                let target = self.target.clone();
+                let id = self.id.clone();
+                maui::NativeOverlay::new(move |placement| {
+                    let target = target.clone();
+                    let id = id.clone();
+                    async move {
+                        if let Some(p) = placement {
+                            let _ = target
+                                .host
+                                .call::<()>(
+                                    "place",
+                                    vec![
+                                        json!(id),
+                                        target.path,
+                                        json!(p.frame()),
+                                        json!(p.local_clip()),
+                                        json!(p.layer),
+                                    ],
+                                )
+                                .await;
+                        } else {
+                            let _ = target.host.call::<()>("hide", vec![json!(id)]).await;
+                        }
                     }
                 })
-                .detach();
-            },
-        )
-        .size_full()
+            })
+            .clone()
     }
     pub async fn place(&self, rect: [f32; 4]) -> Result<()> {
         ensure!(
@@ -490,7 +492,9 @@ impl Content {
     }
     pub async fn hide(&self) -> Result<()> {
         #[cfg(target_env = "ohos")]
-        self.bounds.set(None);
+        if let Some(overlay) = self.overlay.get() {
+            overlay.hide();
+        }
         Ok(self.target.host.call("hide", vec![json!(self.id)]).await?)
     }
     pub async fn dispose(self) -> Result<()> {
